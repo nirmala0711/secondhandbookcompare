@@ -1,11 +1,9 @@
 const Wishlist = require("../models/Wishlist");
 const database = require("../config/database");
-const { getAuthUser } = require("../middleware/authMiddleware");
+const { randomUUID } = require("crypto");
 
 async function getWishlist(req, res) {
-  const user = getAuthUser(req);
-  const userId = user ? user.id : req.query.userId;
-  if (!userId) return res.status(401).json({ success: false, items: [] });
+  const userId = req.authUser.id;
 
   const items = database.isDbConnected
     ? await Wishlist.find({ userId })
@@ -14,10 +12,7 @@ async function getWishlist(req, res) {
 }
 
 async function addWishlistItem(req, res) {
-  const user = getAuthUser(req);
-  const userId = user ? user.id : req.body.userId;
-  if (!userId)
-    return res.status(401).json({ success: false, message: "Please Login" });
+  const userId = req.authUser.id;
 
   const book = req.body;
   const bookId = book.bookId || book.id || "";
@@ -47,26 +42,35 @@ async function addWishlistItem(req, res) {
   );
   if (duplicate) return res.json({ success: true, item: duplicate });
 
-  const newItem = { ...book, bookId, userId, id: `wish-${Date.now()}` };
+  const newItem = { ...book, bookId, userId, id: `wish-${randomUUID()}` };
   database.memoryWishlist.unshift(newItem);
   return res.json({ success: true, item: newItem });
 }
 
 async function deleteWishlistItem(req, res) {
   const id = req.params.id;
+  const userId = req.authUser.id;
   if (database.isDbConnected) {
-    await Wishlist.findByIdAndDelete(id).catch(() => {});
+    const deleted = await Wishlist.findOneAndDelete({ _id: id, userId }).catch(() => null);
+    if (!deleted) {
+      return res.status(404).json({ success: false, message: "Wishlist item not found" });
+    }
   } else {
+    const found = database.memoryWishlist.some(
+      (item) => item.userId === userId && (item.id === id || item._id === id),
+    );
+    if (!found) {
+      return res.status(404).json({ success: false, message: "Wishlist item not found" });
+    }
     database.memoryWishlist = database.memoryWishlist.filter(
-      (i) => i.id !== id && i._id !== id,
+      (item) => item.userId !== userId || (item.id !== id && item._id !== id),
     );
   }
   return res.json({ success: true });
 }
 
 async function clearWishlist(req, res) {
-  const user = getAuthUser(req);
-  const userId = user ? user.id : req.query.userId;
+  const userId = req.authUser.id;
   if (database.isDbConnected) {
     await Wishlist.deleteMany({ userId });
   } else {

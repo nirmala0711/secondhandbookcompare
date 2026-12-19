@@ -11,4 +11,13 @@ function getAuthUser(req) {
   return null;
 }
 
-module.exports = { getAuthUser };
+function requireAuth(req, res, next) {
+  const user = getAuthUser(req);
+  if (!user) {
+    return res.status(401).json({ success: false, message: "Please log in" });
+  }
+  req.authUser = user;
+  return next();
+}
+
+module.exports = { getAuthUser, requireAuth };

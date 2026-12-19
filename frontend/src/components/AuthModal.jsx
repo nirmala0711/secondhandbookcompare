@@ -33,8 +33,12 @@ export default function AuthModal({ isOpen, initialMode = 'login', noticeMsg = '
       setError('Please fill in all required fields');
       return;
     }
-    if (password.length < 4) {
-      setError('Password must be at least 4 characters long');
+    if (password.length < 8) {
+      setError('Password must be at least 8 characters long');
+      return;
+    }
+    if (!/[A-Za-z]/.test(password) || !/\d/.test(password)) {
+      setError('Password must contain letters and numbers');
       return;
     }
 

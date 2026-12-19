@@ -1,5 +1,6 @@
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
+const { randomUUID } = require("crypto");
 const User = require("../models/User");
 const database = require("../config/database");
 const { JWT_SECRET } = require("../config/environment");
@@ -8,14 +9,30 @@ const { getAuthUser } = require("../middleware/authMiddleware");
 async function handleRegister(req, res) {
   try {
     const { name, email, password } = req.body;
-    if (!name || !email || !password) {
+    const cleanName = typeof name === "string" ? name.trim() : "";
+    const cleanEmail = typeof email === "string" ? email.toLowerCase().trim() : "";
+    const cleanPassword = typeof password === "string" ? password : "";
+
+    if (!cleanName || !cleanEmail || !cleanPassword) {
       return res
         .status(400)
         .json({ success: false, message: "All fields are required" });
     }
 
-    const cleanEmail = email.toLowerCase().trim();
-    const hashedPassword = await bcrypt.hash(password, 10);
+    if (cleanName.length > 100) {
+      return res.status(400).json({ success: false, message: "Name is too long" });
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return res.status(400).json({ success: false, message: "Please enter a valid email address" });
+    }
+    if (cleanPassword.length < 8) {
+      return res.status(400).json({ success: false, message: "Password must be at least 8 characters long" });
+    }
+    if (!/[A-Za-z]/.test(cleanPassword) || !/\d/.test(cleanPassword)) {
+      return res.status(400).json({ success: false, message: "Password must contain letters and numbers" });
+    }
+
+    const hashedPassword = await bcrypt.hash(cleanPassword, 12);
 
     if (database.isDbConnected) {
       const exists = await User.findOne({ email: cleanEmail });
@@ -24,7 +41,7 @@ async function handleRegister(req, res) {
           .status(400)
           .json({ success: false, message: "Email already registered" });
       const newUser = await User.create({
-        name,
+        name: cleanName,
         email: cleanEmail,
         password: hashedPassword,
       });
@@ -41,8 +58,8 @@ async function handleRegister(req, res) {
         .status(400)
         .json({ success: false, message: "Email already registered" });
     const user = {
-      id: `user-${Date.now()}`,
-      name,
+      id: `user-${randomUUID()}`,
+      name: cleanName,
       email: cleanEmail,
       password: hashedPassword,
     };

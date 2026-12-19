@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Search, X, Sparkles, Filter, Table, LayoutGrid, AlertCircle } from 'lucide-react';
 import Navbar from './components/Navbar';
 import BookCard from './components/BookCard';
@@ -52,8 +52,10 @@ export default function App() {
   const [activeQuery, setActiveQuery] = useState('');
   const [hasSearched, setHasSearched] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [searchError, setSearchError] = useState('');
   const [books, setBooks] = useState([]);
   const [viewMode, setViewMode] = useState('grid'); // 'table' or 'grid'
+  const searchAbortRef = useRef(null);
 
   // --- 2. FILTER & SORT STATE ---
   const [selectedWebsite, setSelectedWebsite] = useState('All Sources');
@@ -253,23 +255,37 @@ export default function App() {
     setActiveQuery(query);
     setHasSearched(true);
     setLoading(true);
+    setSearchError('');
     setSelectedWebsite('All Sources');
     setSelectedCondition('All Conditions');
 
+    if (searchAbortRef.current) {
+      searchAbortRef.current.abort();
+    }
+    const controller = new AbortController();
+    searchAbortRef.current = controller;
+
     try {
-      const response = await fetch(`${API_BASE_URL}/books/compare?q=${encodeURIComponent(query)}`);
+      const response = await fetch(`${API_BASE_URL}/books/compare?q=${encodeURIComponent(query)}&limit=100`, {
+        signal: controller.signal
+      });
       const data = await response.json();
 
       if (data && data.success && Array.isArray(data.listings)) {
         setBooks(data.listings);
       } else {
         setBooks([]);
+        setSearchError(data?.message || 'The search could not be completed.');
       }
     } catch (error) {
+      if (error.name === 'AbortError') return;
       console.log('Search error:', error);
       setBooks([]);
+      setSearchError('Could not connect to the book search service.');
     } finally {
-      setLoading(false);
+      if (searchAbortRef.current === controller) {
+        setLoading(false);
+      }
     }
   };
 
@@ -282,6 +298,11 @@ export default function App() {
     setSelectedWebsite('All Sources');
     setSelectedCondition('All Conditions');
     setSortBy('Lowest Price');
+    setSearchError('');
+    if (searchAbortRef.current) {
+      searchAbortRef.current.abort();
+      searchAbortRef.current = null;
+    }
   };
 
   // --- 9. WISHLIST ACTIONS ---
@@ -347,8 +368,7 @@ export default function App() {
           },
           body: JSON.stringify({
             ...book,
-            bookId: bookId || '',
-            userId: user.id || user._id
+            bookId: bookId || ''
           })
         });
         const data = await response.json();
@@ -666,18 +686,18 @@ export default function App() {
               </div>
             ) : filteredBooks.length === 0 ? (
               <div className="empty-state">
-                <h3>No books found matching your filter criteria.</h3>
-                <p>Try selecting "All Sources" or "All Conditions".</p>
+                <h3>{searchError ? 'Search unavailable' : 'No books found matching your filter criteria.'}</h3>
+                <p>{searchError || 'Try selecting "All Sources" or "All Conditions".'}</p>
                 <button
                   type="button"
                   className="suggestion-pill"
                   style={{ marginTop: '12px' }}
-                  onClick={() => {
+                  onClick={searchError ? () => handleSearch(activeQuery) : () => {
                     setSelectedWebsite('All Sources');
                     setSelectedCondition('All Conditions');
                   }}
                 >
-                  Reset Filters
+                  {searchError ? 'Retry Search' : 'Reset Filters'}
                 </button>
               </div>
             ) : viewMode === 'table' ? (

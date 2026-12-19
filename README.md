@@ -166,7 +166,7 @@ The backend uses port `5000` by default, and the frontend uses Vite's developmen
 
 Configure local environment variables as needed:
 
-- Backend: `PORT`, `MONGO_URI`, `JWT_SECRET`, `GOOGLE_BOOKS_API_KEY`, and `BOOKSRUN_API_KEY`.
+- Backend: `PORT`, `MONGO_URI`, `JWT_SECRET`, `FRONTEND_URL`, `GOOGLE_BOOKS_API_KEY`, and `BOOKSRUN_API_KEY`.
 - Frontend: `VITE_API_URL`, set to the backend base URL (for local development, `http://localhost:5000`).
 
 Do not add real API keys, passwords, database credentials, or other secrets to this README or commit them to GitHub. Keep them in local environment files, which are excluded by `.gitignore`.
