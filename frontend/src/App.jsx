@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Search, X, Sparkles, Filter, Table, LayoutGrid, AlertCircle } from 'lucide-react';
+import { Search, X, Sparkles, Filter, Table, LayoutGrid, AlertCircle, BookOpen, ListChecks, ExternalLink, Clock3 } from 'lucide-react';
 import Navbar from './components/Navbar';
 import BookCard from './components/BookCard';
 import ComparisonTable from './components/ComparisonTable';
@@ -17,13 +17,6 @@ const SUGGESTIONS = [
   "1984",
   "To Kill a Mockingbird",
   "Pride and Prejudice",
-  "The Hobbit"
-];
-
-const POPULAR_FINLAND = [
-  "Harry Potter",
-  "The Great Gatsby",
-  "1984",
   "The Hobbit"
 ];
 
@@ -54,6 +47,16 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [searchError, setSearchError] = useState('');
   const [books, setBooks] = useState([]);
+  const [recentSearches, setRecentSearches] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('recent_book_searches') || '[]');
+      return Array.isArray(saved)
+        ? saved.filter((query) => typeof query === 'string').slice(0, 5)
+        : [];
+    } catch {
+      return [];
+    }
+  });
   const [viewMode, setViewMode] = useState('grid'); // 'table' or 'grid'
   const searchAbortRef = useRef(null);
 
@@ -61,6 +64,7 @@ export default function App() {
   const [selectedWebsite, setSelectedWebsite] = useState('All Sources');
   const [selectedCondition, setSelectedCondition] = useState('All Conditions');
   const [sortBy, setSortBy] = useState('Lowest Price');
+  const [maxPrice, setMaxPrice] = useState('');
 
   // --- 3. AUTHENTICATION & USER STATE ---
   // Retrieve saved user from browser's sessionStorage safely
@@ -82,12 +86,12 @@ export default function App() {
   const [wishlist, setWishlist] = useState([]);
   const [isWishlistOpen, setIsWishlistOpen] = useState(false);
 
-  // --- 5. THEME STATE (Default: dark mode) ---
+  // --- 5. THEME STATE (Default: light mode) ---
   const [theme, setTheme] = useState(() => {
     try {
-      return localStorage.getItem('app_theme') || 'dark';
+      return localStorage.getItem('app_theme') || 'light';
     } catch {
-      return 'dark';
+      return 'light';
     }
   });
 
@@ -258,6 +262,16 @@ export default function App() {
     setSearchError('');
     setSelectedWebsite('All Sources');
     setSelectedCondition('All Conditions');
+    const updatedSearches = [
+      query,
+      ...recentSearches.filter((recent) => recent.toLowerCase() !== query.toLowerCase())
+    ].slice(0, 5);
+    setRecentSearches(updatedSearches);
+    try {
+      localStorage.setItem('recent_book_searches', JSON.stringify(updatedSearches));
+    } catch (error) {
+      console.warn('Could not save recent searches:', error);
+    }
 
     if (searchAbortRef.current) {
       searchAbortRef.current.abort();
@@ -298,6 +312,7 @@ export default function App() {
     setSelectedWebsite('All Sources');
     setSelectedCondition('All Conditions');
     setSortBy('Lowest Price');
+    setMaxPrice('');
     setSearchError('');
     if (searchAbortRef.current) {
       searchAbortRef.current.abort();
@@ -463,6 +478,10 @@ export default function App() {
         const target = (selectedCondition || '').toLowerCase();
         if (!cond.includes(target) && !target.includes(cond)) return false;
       }
+      if (maxPrice !== '') {
+        const price = Number(book.price);
+        if (!Number.isFinite(price) || price > Number(maxPrice)) return false;
+      }
       return true;
     })
     .sort((a, b) => {
@@ -514,74 +533,53 @@ export default function App() {
       {/* 2. Main Page Content */}
       <main className="main-content">
         {/* Hero Section */}
-        <section className="hero-section">
-          <h2 className="hero-title">Second-Hand Book Price Comparison</h2>
-          <p className="hero-subtitle">
-            Search and compare real-time second-hand book prices, conditions, and editions aggregated across multiple bookstores.
-          </p>
-
-          {/* Search Box */}
-          <div className="search-bar-wrapper">
-            <form
-              className="search-input-box"
-              onSubmit={(e) => {
-                e.preventDefault();
-                handleSearch();
-              }}
-            >
-              <Search size={18} className="search-icon" />
-              <input
-                type="text"
-                className="search-input"
-                placeholder="Search by book title, author, or ISBN (e.g., Harry Potter)..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-              />
-              {searchTerm && (
-                <button
-                  type="button"
-                  className="clear-search-btn"
-                  onClick={handleClearSearch}
-                  title="Clear Search"
-                >
-                  <X size={16} />
-                </button>
-              )}
-              <button type="submit" className="search-submit-btn">
-                Search
-              </button>
-            </form>
-          </div>
-
-          {/* Quick Suggestion Pills */}
-          <div className="try-searching-row">
-            <span className="sparkle-label">
+        <section className={`hero-section ${hasSearched ? 'has-search-results' : ''}`}>
+          <div className="hero-copy">
+            <div className="hero-eyebrow">
               <Sparkles size={14} />
-              <span>Try searching:</span>
-            </span>
-            <div className="pills-wrap">
-              {SUGGESTIONS.map((tag) => (
-                <button
-                  key={tag}
-                  className="suggestion-pill"
-                  onClick={() => handleSearch(tag)}
-                >
-                  {tag}
-                </button>
-              ))}
+              <span>Second-hand finds, made simple</span>
             </div>
-          </div>
+            <h2 className="hero-title">A good book<br />finds its next<br /><em>chapter here.</em></h2>
+            <p className="hero-subtitle">
+              Search real book offers, compare price and condition, then visit the seller you choose.
+            </p>
 
-          {/* Popular in Finland Section (Shown before searching) */}
-          {!hasSearched && (
-            <div className="popular-finland-container">
-              <div className="popular-divider"></div>
-              <div className="popular-title">
-                <Sparkles size={14} color="#a5b4fc" />
-                <span>Popular in Finland</span>
-              </div>
-              <div className="popular-pills">
-                {POPULAR_FINLAND.map((tag) => (
+            <div className="search-bar-wrapper">
+              <form
+                className="search-input-box"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  handleSearch();
+                }}
+              >
+                <Search size={18} className="search-icon" />
+                <input
+                  type="text"
+                  className="search-input"
+                  placeholder="Title, author, or ISBN"
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                />
+                {searchTerm && (
+                  <button
+                    type="button"
+                    className="clear-search-btn"
+                    onClick={handleClearSearch}
+                    title="Clear Search"
+                  >
+                    <X size={16} />
+                  </button>
+                )}
+                <button type="submit" className="search-submit-btn">
+                  Search
+                </button>
+              </form>
+            </div>
+
+            <div className="try-searching-row">
+              <span className="sparkle-label">Try a search</span>
+              <div className="pills-wrap">
+                {SUGGESTIONS.map((tag) => (
                   <button
                     key={tag}
                     className="suggestion-pill"
@@ -592,8 +590,82 @@ export default function App() {
                 ))}
               </div>
             </div>
-          )}
+            {recentSearches.length > 0 && (
+              <div className="recent-search-row">
+                <span className="recent-search-label"><Clock3 size={14} /> Recent</span>
+                <div className="recent-search-list">
+                  {recentSearches.map((query) => (
+                    <button
+                      key={query}
+                      type="button"
+                      className="recent-search-chip"
+                      onClick={() => handleSearch(query)}
+                    >
+                      {query}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  className="clear-recent-btn"
+                  onClick={() => {
+                    setRecentSearches([]);
+                    try {
+                      localStorage.removeItem('recent_book_searches');
+                    } catch (error) {
+                      console.warn('Could not clear recent searches:', error);
+                    }
+                  }}
+                >
+                  Clear
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div className="hero-art" aria-hidden="true">
+            <span className="hero-art-orbit hero-art-orbit-one"></span>
+            <span className="hero-art-orbit hero-art-orbit-two"></span>
+            <div className="hero-art-spark hero-art-spark-one"><Sparkles size={25} /></div>
+            <div className="hero-art-spark hero-art-spark-two"><Sparkles size={17} /></div>
+            <div className="hero-book-stack">
+              <div className="illustrated-book illustrated-book-one"><span></span><i></i></div>
+              <div className="illustrated-book illustrated-book-two"><span></span><i></i></div>
+              <div className="illustrated-book illustrated-book-three"><span></span><i></i></div>
+              <div className="illustrated-book illustrated-book-four"><span></span><i></i></div>
+            </div>
+            <div className="hero-art-sticker">
+              <BookOpen size={17} />
+              <span>Make room for a new favorite</span>
+            </div>
+          </div>
         </section>
+
+        {!hasSearched && (
+          <section className="feature-row" aria-label="How BookCompare works">
+            <article className="feature-card">
+              <span className="feature-icon"><BookOpen size={19} /></span>
+              <div>
+                <h3>Search your way</h3>
+                <p>Look up a book by title, author, or ISBN.</p>
+              </div>
+            </article>
+            <article className="feature-card">
+              <span className="feature-icon"><ListChecks size={19} /></span>
+              <div>
+                <h3>Compare the details</h3>
+                <p>Review prices, sellers, and book conditions together.</p>
+              </div>
+            </article>
+            <article className="feature-card">
+              <span className="feature-icon"><ExternalLink size={19} /></span>
+              <div>
+                <h3>Visit the seller</h3>
+                <p>Open the source listing when you're ready to buy.</p>
+              </div>
+            </article>
+          </section>
+        )}
 
         {/* Search Results Area */}
         {hasSearched && (
@@ -653,6 +725,22 @@ export default function App() {
                   ))}
                 </select>
 
+                <label className="budget-filter">
+                  <span>Max price</span>
+                  <span className="budget-input-wrap">
+                    <span aria-hidden="true">$</span>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={maxPrice}
+                      onChange={(event) => setMaxPrice(event.target.value)}
+                      placeholder="Any"
+                      aria-label="Maximum price"
+                    />
+                  </span>
+                </label>
+
                 <span className="listings-count">{filteredBooks.length} listings</span>
               </div>
 
@@ -695,6 +783,8 @@ export default function App() {
                   onClick={searchError ? () => handleSearch(activeQuery) : () => {
                     setSelectedWebsite('All Sources');
                     setSelectedCondition('All Conditions');
+                    setSortBy('Lowest Price');
+                    setMaxPrice('');
                   }}
                 >
                   {searchError ? 'Retry Search' : 'Reset Filters'}
